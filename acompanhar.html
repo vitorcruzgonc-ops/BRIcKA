@@ -144,6 +144,37 @@
             background: #f1f1f1;
         }
 
+        .fila {
+            display: none;
+            margin: 20px 0;
+            padding: 20px 15px;
+            border: 1px solid #f0bd35;
+            border-radius: 13px;
+            background: #fff8e5;
+            text-align: center;
+        }
+
+        .fila-titulo {
+            font-size: 14px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            color: #604600;
+        }
+
+        .fila-numero {
+            margin: 8px 0;
+            font-size: 48px;
+            line-height: 1.1;
+            font-weight: 800;
+            color: #a66a00;
+        }
+
+        .fila-mensagem {
+            font-size: 14px;
+            line-height: 1.5;
+            color: #5b5140;
+        }
+
         .erro {
             margin-top: 15px;
             padding: 15px;
@@ -195,6 +226,32 @@
                 font-size: 28px;
             }
 
+        }
+
+        .novo-pedido {
+            display: none;
+            width: 100%;
+            margin-top: 18px;
+            padding: 15px 18px;
+            border: 0;
+            border-radius: 10px;
+            background: #f4b400;
+            color: #111;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .novo-pedido:hover {
+            background: #ffca28;
+        }
+
+        .contador-redirecionamento {
+            display: none;
+            margin-top: 10px;
+            text-align: center;
+            font-size: 14px;
+            color: #555;
         }
 
     </style>
@@ -260,6 +317,19 @@
             </div>
 
 
+            <div id="painelFila" class="fila">
+
+                <div class="fila-titulo">⏳ SUA POSIÇÃO NA FILA</div>
+
+                <div id="quantidadeNaFrente" class="fila-numero">--</div>
+
+                <div id="mensagemFila" class="fila-mensagem">
+                    Calculando sua posição...
+                </div>
+
+            </div>
+
+
             <div class="status">
 
 
@@ -322,6 +392,18 @@
                 class="total">
             </div>
 
+            <button
+                id="botaoNovoPedido"
+                class="novo-pedido"
+                type="button"
+                onclick="irParaNovoPedido()">
+                FAZER NOVO PEDIDO
+            </button>
+
+            <div
+                id="contadorRedirecionamento"
+                class="contador-redirecionamento">
+            </div>
 
         </div>
 
@@ -348,6 +430,9 @@ const firebaseURL =
 
 
 let numeroAtual = null;
+let temporizadorNovoPedido = null;
+let redirecionamentoAgendado = false;
+let versaoConsultaFila = 0;
 
 
 /*
@@ -570,6 +655,10 @@ function mostrarPedido(
             "✅ Seu pedido está pronto para retirada!"
         );
 
+        prepararNovoPedidoAutomatico();
+
+    } else {
+        cancelarRedirecionamentoNovoPedido();
     }
 
 
@@ -604,6 +693,154 @@ function mostrarPedido(
 
     }
 
+    atualizarFila(numero, pedido);
+
+}
+
+
+/*
+====================================================
+ATUALIZAR FILA DE PEDIDOS
+====================================================
+*/
+
+async function atualizarFila(numero, pedidoAtual) {
+
+    const painel = document.getElementById("painelFila");
+    const numeroFila = document.getElementById("quantidadeNaFrente");
+    const mensagemFila = document.getElementById("mensagemFila");
+
+    const consultaAtual = ++versaoConsultaFila;
+
+    const statusAtual = String(
+        pedidoAtual.status || "aprovado"
+    ).toLowerCase();
+
+    // Quando o pedido começa a ser feito, ele já chegou à sua vez.
+    if (statusAtual === "preparando") {
+        painel.style.display = "block";
+        numeroFila.textContent = "✓";
+        mensagemFila.textContent =
+            "Chegou a sua vez! Seu pedido já está sendo preparado.";
+        return;
+    }
+
+    // Não exibe fila para pedidos prontos ou com outro status.
+    if (statusAtual !== "aprovado") {
+        painel.style.display = "none";
+        return;
+    }
+
+    painel.style.display = "block";
+    numeroFila.textContent = "…";
+    mensagemFila.textContent = "Calculando quantos pedidos estão na sua frente...";
+
+    try {
+
+        const resposta = await fetch(
+            firebaseURL + "/pedidos.json"
+        );
+
+        if (!resposta.ok) {
+            throw new Error("Não foi possível consultar a fila.");
+        }
+
+        const pedidos = await resposta.json();
+
+        // Ignora respostas antigas caso uma atualização mais nova já tenha começado.
+        if (consultaAtual !== versaoConsultaFila || numeroAtual !== numero) {
+            return;
+        }
+
+        if (!pedidos || typeof pedidos !== "object") {
+            throw new Error("A lista de pedidos está indisponível.");
+        }
+
+        const pedidoDoBanco = pedidos[numero];
+
+        if (!pedidoDoBanco) {
+            throw new Error("Pedido não localizado na lista.");
+        }
+
+        const horarioAtual = Number(
+            pedidoDoBanco.criadoEm || pedidoAtual.criadoEm
+        );
+
+        if (!Number.isFinite(horarioAtual) || horarioAtual <= 0) {
+            numeroFila.textContent = "—";
+            mensagemFila.textContent =
+                "Não foi possível identificar o horário deste pedido para calcular a fila.";
+            return;
+        }
+
+        let quantidadeNaFrente = 0;
+
+        Object.entries(pedidos).forEach(([numeroOutro, outroPedido]) => {
+
+            if (!outroPedido || numeroOutro === numero) {
+                return;
+            }
+
+            const statusOutro = String(
+                outroPedido.status || ""
+            ).toLowerCase();
+
+            // Só entram na fila pedidos ativos que ainda não ficaram prontos.
+            if (outroPedido.ativo === false) {
+                return;
+            }
+
+            if (statusOutro !== "aprovado" && statusOutro !== "preparando") {
+                return;
+            }
+
+            if (!outroPedido.itens || Object.keys(outroPedido.itens).length === 0) {
+                return;
+            }
+
+            const horarioOutro = Number(outroPedido.criadoEm);
+
+            if (!Number.isFinite(horarioOutro) || horarioOutro <= 0) {
+                return;
+            }
+
+            // Se dois pedidos tiverem o mesmo horário, o número desempata a ordem.
+            const estaAntes =
+                horarioOutro < horarioAtual ||
+                (horarioOutro === horarioAtual &&
+                 String(numeroOutro).localeCompare(String(numero)) < 0);
+
+            if (estaAntes) {
+                quantidadeNaFrente++;
+            }
+
+        });
+
+        numeroFila.textContent = quantidadeNaFrente;
+
+        if (quantidadeNaFrente === 0) {
+            mensagemFila.textContent =
+                "Você é o próximo! Seu pedido deve começar a ser preparado em breve.";
+        } else if (quantidadeNaFrente === 1) {
+            mensagemFila.textContent =
+                "Há 1 pedido na sua frente antes de começar a preparação do seu.";
+        } else {
+            mensagemFila.textContent =
+                `Há ${quantidadeNaFrente} pedidos na sua frente antes de começar a preparação do seu.`;
+        }
+
+    } catch (erro) {
+
+        console.error("Erro ao calcular fila:", erro);
+
+        if (consultaAtual === versaoConsultaFila && numeroAtual === numero) {
+            numeroFila.textContent = "—";
+            mensagemFila.textContent =
+                "Não foi possível atualizar a fila agora. Ela será consultada novamente em alguns segundos.";
+        }
+
+    }
+
 }
 
 
@@ -612,6 +849,53 @@ function mostrarPedido(
 MOSTRAR ITENS
 ====================================================
 */
+
+function prepararNovoPedidoAutomatico() {
+    const botao = document.getElementById("botaoNovoPedido");
+    const contador = document.getElementById("contadorRedirecionamento");
+
+    botao.style.display = "block";
+    contador.style.display = "block";
+
+    if (redirecionamentoAgendado) return;
+    redirecionamentoAgendado = true;
+
+    let segundos = 10;
+    contador.textContent = `Você será direcionado para fazer um novo pedido em ${segundos} segundos.`;
+
+    const intervalo = setInterval(() => {
+        segundos--;
+        if (segundos > 0) {
+            contador.textContent = `Você será direcionado para fazer um novo pedido em ${segundos} segundos.`;
+        } else {
+            clearInterval(intervalo);
+            irParaNovoPedido();
+        }
+    }, 1000);
+
+    temporizadorNovoPedido = intervalo;
+}
+
+function cancelarRedirecionamentoNovoPedido() {
+    if (temporizadorNovoPedido !== null) {
+        clearInterval(temporizadorNovoPedido);
+        temporizadorNovoPedido = null;
+    }
+    redirecionamentoAgendado = false;
+
+    const botao = document.getElementById("botaoNovoPedido");
+    const contador = document.getElementById("contadorRedirecionamento");
+    if (botao) botao.style.display = "none";
+    if (contador) {
+        contador.style.display = "none";
+        contador.textContent = "";
+    }
+}
+
+function irParaNovoPedido() {
+    window.location.href = "pedido.html";
+}
+
 
 function mostrarItens(
     itens
