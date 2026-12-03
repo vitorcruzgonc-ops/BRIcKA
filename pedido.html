@@ -144,17 +144,24 @@ header p { margin: 8px 0 0; color: #ddd; }
 <div id="telaPrincipal">
 <header>
 <h1>🍔 BRICKA</h1>
-<p>Monte seu lanche do seu jeito!</p>
+<p>Monte seu pedido do seu jeito!</p>
 </header>
 <div class="tabs">
-<button class="tab-button active" onclick="abrirAba('lanches', this)">🍔 LANCHES</button>
-<button class="tab-button" onclick="abrirAba('bebidas', this)">🥤 BEBIDAS</button>
+<button class="tab-button active" data-tab="lanches" onclick="abrirAba('lanches', this)">🍔 LANCHES</button>
+<button class="tab-button" data-tab="pipoca" onclick="abrirAba('pipoca', this)">🍿 PIPOCA</button>
+<button class="tab-button" data-tab="bebidas" onclick="abrirAba('bebidas', this)">🥤 BEBIDAS</button>
 </div>
 <div class="container">
 <div id="lanches" class="tab-content active">
 <div class="selecao-lanches">
 <div id="listaLanches" class="lista-produtos"></div>
 <section id="painelPersonalizacao" class="painel-personalizacao" aria-live="polite"></section>
+</div>
+</div>
+<div id="pipoca" class="tab-content">
+<div class="selecao-lanches">
+<div id="listaPipocas" class="lista-produtos"></div>
+<section id="painelPipoca" class="painel-personalizacao" aria-live="polite"></section>
 </div>
 </div>
 <div id="bebidas" class="tab-content">
@@ -196,12 +203,13 @@ header p { margin: 8px 0 0; color: #ddd; }
 <div class="valor-pagamento" id="totalPagamento">R$ 0,00</div>
 </div>
 <h2>Escolha a forma de pagamento</h2>
-<div class="opcoes-pagamento">
+<div id="opcoesPagamento" class="opcoes-pagamento">
 <div class="opcao-pagamento" id="opcaoDebito" onclick="selecionarPagamento('debito')"><div class="opcao-icone">💳</div><div class="opcao-nome">Cartão de débito</div></div>
 <div class="opcao-pagamento" id="opcaoCredito" onclick="selecionarPagamento('credito')"><div class="opcao-icone">💳</div><div class="opcao-nome">Cartão de crédito</div></div>
 <div class="opcao-pagamento" id="opcaoPix" onclick="selecionarPagamento('pix')"><div class="opcao-icone">📱</div><div class="opcao-nome">PIX</div></div>
 <div class="opcao-pagamento" id="opcaoDinheiro" onclick="selecionarPagamento('dinheiro')"><div class="opcao-icone">💵</div><div class="opcao-nome">Dinheiro</div></div>
 </div>
+<div id="avisoPagamentoGratis" style="display:none;background:#e8f5e9;border-radius:12px;padding:20px;text-align:center;margin-top:18px;font-weight:bold;">🍿 Seu pedido é gratuito! Não é necessário realizar pagamento.</div>
 <div id="areaCartao" class="area-pagamento">
 <div class="cartao-info">
 <div class="icone">💳</div>
@@ -230,7 +238,7 @@ header p { margin: 8px 0 0; color: #ddd; }
 <div id="troco" class="troco">Informe o valor recebido.</div>
 </div>
 </div>
-<button class="btn" style="background:#0a8f3d;color:white" onclick="confirmarPagamento()">✅ CONFIRMAR PAGAMENTO</button>
+<button id="botaoConfirmarPagamento" class="btn" style="background:#0a8f3d;color:white" onclick="confirmarPagamento()">✅ CONFIRMAR PAGAMENTO</button>
 <button class="btn btn-secundario" onclick="voltarParaPedido()">← VOLTAR E ALTERAR PEDIDO</button>
 </div>
 </div>
@@ -272,6 +280,10 @@ const lanches = [
 {chave:"x-tudo",nome:"X-TUDO",emoji:"🍔",preco:22,ingredientes:["Pão","Hambúrguer","Bacon","Presunto","Ovo","Queijo","Alface","Tomate","Milho","Batata palha","Molho"]}
 ];
 
+const pipocas = [
+{chave:"pipoca",nome:"PIPOCA",emoji:"🍿",preco:0,ingredientes:["Pipoca","Amendoim","Batata palha","Queijo"]}
+];
+
 const bebidas = [
 {nome:"Coca-Cola",emoji:"🥤",preco:6},
 {nome:"Coca-Cola Zero",emoji:"🥤",preco:6},
@@ -288,6 +300,7 @@ const bebidas = [
 
 let carrinho = [];
 let lancheSelecionado = lanches[0]?.chave || null;
+let pipocaSelecionada = pipocas[0]?.chave || null;
 let quantidadesIngredientes = {};
 let indiceEditando = null;
 let pagamentoSelecionado = null;
@@ -310,7 +323,8 @@ const aleatorio = Math.floor(Math.random()*100).toString().padStart(2,"0");
 return hora + minuto + segundo + aleatorio;
 }
 
-function precoAdicional(ingrediente) {
+function precoAdicional(ingrediente, tipo = "lanche") {
+if (tipo === "pipoca") return 0;
 if (ingrediente.toLowerCase().includes("hambúrguer")) return 3;
 return 1;
 }
@@ -318,7 +332,7 @@ return 1;
 function calcularAdicionais(item) {
 if (!item.adicionais) return 0;
 return item.adicionais.reduce((total, adicional) => {
-return total + precoAdicional(adicional.nome) * Math.max(0, Number(adicional.quantidade || 0) - 1);
+return total + precoAdicional(adicional.nome, item.tipo) * Math.max(0, Number(adicional.quantidade || 0) - 1);
 }, 0);
 }
 
@@ -339,6 +353,14 @@ botao.classList.add("active");
 
 function obterLancheSelecionado() {
 return lanches.find(l => l.chave === lancheSelecionado) || lanches[0];
+}
+
+function obterPipocaSelecionada() {
+return pipocas.find(p => p.chave === pipocaSelecionada) || pipocas[0];
+}
+
+function obterTipoProduto(produto) {
+return pipocas.some(p => p.chave === produto.chave) ? "pipoca" : "lanche";
 }
 
 function iniciarQuantidades(lanche, quantidades = null) {
@@ -369,24 +391,48 @@ card.innerHTML = `
 <span class="produto-rodape"><span class="produto-valor">${formatarPreco(lanche.preco)}</span><span class="produto-escolher">${lanche.chave === lancheSelecionado ? "✓ SELECIONADO" : "PERSONALIZAR →"}</span></span>`;
 lista.appendChild(card);
 });
-renderizarPainelPersonalizacao();
+renderizarPainelPersonalizacao("lanche");
 }
 
-function renderizarPainelPersonalizacao() {
-const painel = document.getElementById("painelPersonalizacao");
-const lanche = obterLancheSelecionado();
-if (!lanche) { painel.innerHTML = "Selecione um lanche."; return; }
+function renderizarPipocas() {
+const lista = document.getElementById("listaPipocas");
+lista.innerHTML = "";
+pipocas.forEach(pipoca => {
+if (!quantidadesIngredientes[pipoca.chave]) iniciarQuantidades(pipoca);
+const card = document.createElement("button");
+card.type = "button";
+card.className = "produto-selecao" + (pipoca.chave === pipocaSelecionada ? " selecionado" : "");
+card.setAttribute("aria-pressed", String(pipoca.chave === pipocaSelecionada));
+card.onclick = () => {
+pipocaSelecionada = pipoca.chave;
+indiceEditando = null;
+renderizarPipocas();
+};
+card.innerHTML = `
+<span class="produto-titulo"><span class="produto-emoji">${pipoca.emoji}</span><span>${pipoca.nome}</span></span>
+<span class="produto-descricao">${pipoca.ingredientes.join(" · ")}</span>
+<span class="produto-rodape"><span class="produto-valor">GRÁTIS</span><span class="produto-escolher">${pipoca.chave === pipocaSelecionada ? "✓ SELECIONADA" : "PERSONALIZAR →"}</span></span>`;
+lista.appendChild(card);
+});
+renderizarPainelPersonalizacao("pipoca");
+}
+
+function renderizarPainelPersonalizacao(tipoProduto = "lanche") {
+const lanche = tipoProduto === "pipoca" ? obterPipocaSelecionada() : obterLancheSelecionado();
+if (!lanche) return;
+const painel = document.getElementById(tipoProduto === "pipoca" ? "painelPipoca" : "painelPersonalizacao");
+if (!painel) return;
 if (!quantidadesIngredientes[lanche.chave]) iniciarQuantidades(lanche);
 const quantidades = quantidadesIngredientes[lanche.chave];
 const totalUnidades = Object.values(quantidades).reduce((s,q) => s+q, 0);
-const extras = lanche.ingredientes.reduce((s,nome) => s + precoAdicional(nome)*Math.max(0,quantidades[nome]-1), 0);
+const extras = lanche.ingredientes.reduce((s,nome) => s + precoAdicional(nome,tipoProduto)*Math.max(0,quantidades[nome]-1), 0);
 const editando = indiceEditando !== null;
 painel.innerHTML = `
 <div class="painel-topo">
-<div><h2>${lanche.emoji} ${lanche.nome}</h2><p class="painel-subtitulo">Personalize os ingredientes do seu lanche</p></div>
+<div><h2>${lanche.emoji} ${lanche.nome}</h2><p class="painel-subtitulo">${tipoProduto === "pipoca" ? "Personalize sua pipoca gratuita" : "Personalize os ingredientes do seu lanche"}</p></div>
 <div class="painel-preco">${formatarPreco(lanche.preco+extras)}</div>
 </div>
-<div class="painel-dica">✓ A receita completa já vem incluída. Cada ingrediente começa com <strong>1 unidade</strong>. Use − para remover ou + para adicionar mais.</div>
+<div class="painel-dica">${tipoProduto === "pipoca" ? "🍿 A pipoca e todos os ingredientes são gratuitos. Cada ingrediente começa com 1 unidade; use − para remover ou + para adicionar mais." : "✓ A receita completa já vem incluída. Cada ingrediente começa com 1 unidade. Use − para remover ou + para adicionar mais."}</div>
 <div class="lista-ingredientes-painel">
 ${lanche.ingredientes.map((nome,i) => {
 const q = quantidades[nome] || 0;
@@ -404,13 +450,13 @@ ${editando ? `<button class="btn btn-secundario" type="button" onclick="cancelar
 }
 
 function alterarAdicional(chave, indiceIngrediente, variacao) {
-const lanche = lanches.find(l => l.chave === chave);
+const lanche = lanches.find(l => l.chave === chave) || pipocas.find(p => p.chave === chave);
 if (!lanche) return;
 const ingrediente = lanche.ingredientes[indiceIngrediente];
 if (!quantidadesIngredientes[chave]) iniciarQuantidades(lanche);
 const atual = Number(quantidadesIngredientes[chave][ingrediente] || 0);
 quantidadesIngredientes[chave][ingrediente] = Math.max(0, atual + variacao);
-renderizarPainelPersonalizacao();
+renderizarPainelPersonalizacao(obterTipoProduto(lanche));
 }
 
 function criarItemLanche(lanche) {
@@ -419,7 +465,7 @@ const ingredientesSelecionados = lanche.ingredientes.filter(nome => (quantidades
 const adicionais = lanche.ingredientes.filter(nome => (quantidades[nome] || 0) > 0).map(nome => ({nome,quantidade:quantidades[nome]}));
 return {
 id: Date.now()+Math.random(),
-tipo: "lanche",
+tipo: obterTipoProduto(lanche),
 chave: lanche.chave,
 produto: lanche.nome,
 precoBase: lanche.preco,
@@ -429,7 +475,7 @@ adicionais
 }
 
 function adicionarLanche(chave) {
-const lanche = lanches.find(item => item.chave === chave);
+const lanche = lanches.find(item => item.chave === chave) || pipocas.find(item => item.chave === chave);
 if (!lanche) return;
 carrinho.push(criarItemLanche(lanche));
 atualizarCarrinho();
@@ -438,7 +484,9 @@ alert(`${lanche.nome} adicionado ao pedido!`);
 
 function salvarEdicaoLanche() {
 if (indiceEditando === null) return;
-const lanche = obterLancheSelecionado();
+const itemOriginal = carrinho[indiceEditando];
+if (!itemOriginal) return;
+const lanche = itemOriginal.tipo === "pipoca" ? obterPipocaSelecionada() : obterLancheSelecionado();
 if (!lanche) return;
 const itemAtualizado = criarItemLanche(lanche);
 itemAtualizado.id = carrinho[indiceEditando].id;
@@ -446,11 +494,13 @@ carrinho[indiceEditando] = itemAtualizado;
 indiceEditando = null;
 atualizarCarrinho();
 renderizarLanches();
+renderizarPipocas();
 }
 
 function cancelarEdicao() {
 indiceEditando = null;
 renderizarLanches();
+renderizarPipocas();
 }
 
 function renderizarBebidas() {
@@ -514,7 +564,7 @@ ${ingredientes ? `<div class="item-ingredientes"><strong>Ingredientes:</strong> 
 ${adicionaisHTML ? `<div class="item-adicionais"><strong>Adicionais:</strong><br>${adicionaisHTML}</div>` : ""}
 <div class="acoes-item">
 <button class="duplicar" onclick="duplicarItem(${indice})">➕</button>
-${item.tipo === "lanche" ? `<button class="editar" onclick="editarItem(${indice})">✏ EDITAR</button>` : ""}
+${(item.tipo === "lanche" || item.tipo === "pipoca") ? `<button class="editar" onclick="editarItem(${indice})">✏ EDITAR</button>` : ""}
 <button class="remover" onclick="removerItem(${indice})">🗑 REMOVER</button>
 </div>`;
 lista.appendChild(div);
@@ -535,13 +585,20 @@ atualizarCarrinho();
 
 function editarItem(indice) {
 const item = carrinho[indice];
-if (!item || item.tipo !== "lanche") return;
-const lanche = lanches.find(l => l.chave === item.chave);
+if (!item || (item.tipo !== "lanche" && item.tipo !== "pipoca")) return;
+const lanche = lanches.find(l => l.chave === item.chave) || pipocas.find(p => p.chave === item.chave);
 if (!lanche) return;
-lancheSelecionado = lanche.chave;
-iniciarQuantidades(lanche,item.adicionais || item.ingredientes.map(nome => ({nome,quantidade:1})));
+if (item.tipo === "pipoca") pipocaSelecionada = lanche.chave;
+else lancheSelecionado = lanche.chave;
+ iniciarQuantidades(lanche,item.adicionais || item.ingredientes.map(nome => ({nome,quantidade:1})));
 indiceEditando = indice;
-renderizarLanches();
+const aba = item.tipo === "pipoca" ? "pipoca" : "lanches";
+document.querySelectorAll(".tab-content").forEach(tab => tab.classList.remove("active"));
+document.querySelectorAll(".tab-button").forEach(btn => btn.classList.remove("active"));
+document.getElementById(aba).classList.add("active");
+const botaoAba = document.querySelector(`.tab-button[data-tab="${aba}"]`);
+if (botaoAba) botaoAba.classList.add("active");
+if (item.tipo === "pipoca") renderizarPipocas(); else renderizarLanches();
 window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -563,7 +620,13 @@ if (possuiBebida && !escolhaEntregaBebida) {
 alert("Escolha quando deseja receber sua bebida.");
 return;
 }
-document.getElementById("totalPagamento").innerText = formatarPreco(calcularTotal());
+const totalPedido = calcularTotal();
+const pedidoGratuito = totalPedido <= 0;
+document.getElementById("totalPagamento").innerText = formatarPreco(totalPedido);
+document.getElementById("opcoesPagamento").style.display = pedidoGratuito ? "none" : "grid";
+document.getElementById("avisoPagamentoGratis").style.display = pedidoGratuito ? "block" : "none";
+document.getElementById("botaoConfirmarPagamento").innerText = pedidoGratuito ? "🍿 CONFIRMAR PEDIDO GRATUITO" : "✅ CONFIRMAR PAGAMENTO";
+document.querySelectorAll(".area-pagamento").forEach(area => area.classList.remove("active"));
 document.getElementById("telaPrincipal").style.display = "none";
 document.getElementById("telaPagamento").style.display = "block";
 window.scrollTo({top:0,behavior:"smooth"});
@@ -688,11 +751,12 @@ if (possuiBebida && !escolhaEntregaBebida) {
 alert("Escolha quando deseja receber a bebida.");
 return;
 }
-if (!pagamentoSelecionado) {
+const total = calcularTotal();
+if (total > 0 && !pagamentoSelecionado) {
 alert("Selecione uma forma de pagamento.");
 return;
 }
-const total = calcularTotal();
+if (total <= 0) pagamentoSelecionado = "gratis";
 numeroPedido = gerarNumeroPedido();
 let valorRecebido = null;
 let troco = null;
@@ -710,6 +774,7 @@ case "debito": nomePagamento = "Cartao de Debito"; break;
 case "credito": nomePagamento = "Cartao de Credito"; break;
 case "pix": nomePagamento = "PIX"; break;
 case "dinheiro": nomePagamento = "Dinheiro"; break;
+case "gratis": nomePagamento = "Pedido gratuito"; break;
 }
 
 const pedido = {
@@ -733,8 +798,8 @@ ingredientes: item.ingredientes.map(ingrediente => removerAcentos(ingrediente)),
 adicionais: item.adicionais.map(adicional => ({
 ingrediente: removerAcentos(adicional.nome),
 quantidade: adicional.quantidade,
-precoUnitario: precoAdicional(adicional.nome),
-subtotal: precoAdicional(adicional.nome)*adicional.quantidade
+precoUnitario: precoAdicional(adicional.nome, item.tipo),
+subtotal: precoAdicional(adicional.nome, item.tipo)*adicional.quantidade
 }))
 }))
 };
@@ -803,7 +868,9 @@ window.scrollTo({top:0,behavior:"smooth"});
 }
 
 lanches.forEach(lanche => iniciarQuantidades(lanche));
+pipocas.forEach(pipoca => iniciarQuantidades(pipoca));
 renderizarLanches();
+renderizarPipocas();
 renderizarBebidas();
 atualizarCarrinho();
 </script>
