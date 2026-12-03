@@ -1,0 +1,17 @@
+
+{
+  "name": "bricka-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplicativo BRICKA",
+  "scripts": {
+    "build": "echo Build BRICKA"
+  },
+  "dependencies": {
+    "@capacitor/core": "6.2.1",
+    "@capacitor/android": "6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.1"
+  }
+}
