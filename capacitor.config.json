@@ -1,0 +1,7 @@
+
+{
+  "appId": "com.bricka.pedidos",
+  "appName": "BRICKA",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
